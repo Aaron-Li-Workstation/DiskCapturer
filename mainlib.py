@@ -1,0 +1,106 @@
+# -*- coding: gbk -*-
+import subprocess
+import re
+import sys
+import ctypes
+import os
+
+def is_admin():
+    try:
+        return ctypes.windll.shell32.IsUserAnAdmin() != 0
+    except:
+        return False
+
+def run_as_admin():
+    """如果不是管理员，则通过 UAC 弹窗请求提权并重新运行"""
+    if is_admin():
+        return True
+    
+    script = os.path.abspath(sys.argv[0])
+    params = ' '.join([f'"{arg}"' for arg in sys.argv[1:]])
+    
+    ret = ctypes.windll.shell32.ShellExecuteW(
+        None,
+        "runas",
+        sys.executable,
+        f'"{script}" {params}',
+        None,
+        1
+    )
+    
+    if ret <= 32:
+        print("提权失败，请手动以管理员身份运行")
+        return False
+    return False
+
+def create_media(from_path, to_path, progress_callback=None):
+    """
+    使用 DISM 捕获映像。
+    :param from_path: 源文件夹
+    :param to_path:   目标 .wim 文件路径
+    :param progress_callback: 回调函数，接收进度浮点数 (0.0~1.0)
+    :return: True 成功，False 失败
+    """
+    if not is_admin():
+        print("不是管理员，即将请求管理员权限")
+        if not run_as_admin():
+            print("请求失败，可能本用户不是管理员。")
+            print("即将因为错误退出，因为本功能需要有管理员权限。")
+            return False
+
+    if not to_path.lower().endswith(".wim"):
+        to_path += ".wim"
+
+    from_path = os.path.normpath(from_path)
+    to_path = os.path.normpath(to_path)
+
+    cmd = [
+        "Dism",
+        "/Capture-Image",
+        f"/ImageFile:{to_path}",
+        f"/CaptureDir:{from_path}",
+        "/Name:2026-08-28_SwitchOS",
+        "/Compress:max",
+        "/Verify",
+        "/EA"
+    ]
+    print("Will run:", " ".join(cmd))
+    # 将进度回调传递给 run_progress
+    return run_progress(cmd, progress_callback=progress_callback)
+
+def run_progress(command_args, progress_callback=None):
+    """执行命令并实时解析输出中的百分比进度，回调传递归一化进度 (0.0~1.0)"""
+    if isinstance(command_args, str):
+        import shlex
+        command_args = shlex.split(command_args)
+
+    process = subprocess.Popen(
+        command_args,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        bufsize=0
+    )
+
+    pattern = re.compile(rb'(\d+\.?\d*)%')
+    last_progress = -1.0
+
+    for raw_line in iter(process.stdout.readline, b''):
+        # 输出到终端（保留原有逻辑）
+        try:
+            utf8_bytes = raw_line.decode('gbk').encode('utf-8')
+        except UnicodeDecodeError:
+            utf8_bytes = raw_line.decode('gbk', errors='replace').encode('utf-8')
+        sys.stdout.buffer.write(utf8_bytes)
+        sys.stdout.buffer.flush()
+
+        # 解析进度
+        match = pattern.search(raw_line)
+        if match:
+            pct = float(match.group(1))          # 0~100
+            if 0 <= pct <= 100 and abs(pct - last_progress) > 0.01:
+                last_progress = pct
+                if progress_callback:
+                    # 归一化为 0.0~1.0 传递给回调
+                    progress_callback(pct / 100.0)
+
+    return process.wait() == 0   # 返回是否成功（0为成功）
