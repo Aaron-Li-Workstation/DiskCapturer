@@ -8,20 +8,34 @@ import mainlib as mnlb
 class MainApplication(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("媒体处理工具 v1.1")
+        ver_info = mnlb.getverinfo()
+        self.version = ver_info.get("Ver", "v1.0")
+        self.ver_code = ver_info.get("VerCode", "100")
+        self.channel = ver_info.get("Channel", "Release")
+        self.ver_note = ver_info.get("VerNote", "")
+
+        self.title(f"媒体处理工具 {self.version}")
         self.geometry("800x500")
         self.minsize(700, 400)
-        self.resizable(False, False)          # 固定窗口大小
+        self.resizable(False, False)
+
+        # 默认压缩和验证选项
+        self.compress_opt = "max"
+        self.verify_opt = True
 
         self._create_menu()
-        self._create_status_bar()
-        self._create_main_panes()
+        self.notebook = ttk.Notebook(self)
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=5, pady=5)
 
-        # 进度与线程状态
+        self.tab_main = ttk.Frame(self.notebook)
+        self.notebook.add(self.tab_main, text="创建映像模式")
+
+        self._create_main_panes(self.tab_main)
+        self._create_status_bar()
+
         self.progress_value = 0.0
         self.is_running = False
 
-        # 自定义事件：线程安全更新进度
         self.bind("<<UpdateProgress>>", self._on_update_progress)
         self.protocol("WM_DELETE_WINDOW", self._on_closing)
 
@@ -36,12 +50,11 @@ class MainApplication(tk.Tk):
         help_menu.add_command(label="关于", command=self._show_about)
         menubar.add_cascade(label="帮助", menu=help_menu)
 
-    # ---------- 状态栏（带绿色进度条） ----------
+    # ---------- 状态栏 ----------
     def _create_status_bar(self):
         status_frame = ttk.Frame(self, relief=tk.SUNKEN)
         status_frame.pack(side=tk.BOTTOM, fill=tk.X)
 
-        # 绿色进度条样式
         style = ttk.Style()
         style.configure("green.Horizontal.TProgressbar",
                         background="green",
@@ -60,25 +73,22 @@ class MainApplication(tk.Tk):
         )
         self.progress_bar.pack(side=tk.RIGHT, padx=5, pady=2)
 
-        # 状态文本
         self.status_var = tk.StringVar()
         self.status_var.set("就绪")
         status_label = ttk.Label(status_frame, textvariable=self.status_var, anchor=tk.W)
         status_label.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5, pady=2)
 
-    # ---------- 主界面：左栏（参数 + 操作），右栏日志 ----------
-    def _create_main_panes(self):
-        main_pane = ttk.Frame(self)
+    # ---------- 主界面 ----------
+    def _create_main_panes(self, parent):
+        main_pane = ttk.Frame(parent)
         main_pane.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
         left_frame = ttk.Frame(main_pane)
         left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=False, padx=(0, 5))
 
-        # ----- 参数设置区域 -----
         param_frame = ttk.LabelFrame(left_frame, text="参数设置", padding="10")
         param_frame.pack(side=tk.TOP, fill=tk.X, pady=(0, 10))
 
-        # 第一行：源文件夹
         ttk.Label(param_frame, text="源文件夹:").grid(row=0, column=0, sticky=tk.W, pady=5)
         self.source_var = tk.StringVar()
         source_entry = ttk.Entry(param_frame, textvariable=self.source_var, width=30)
@@ -86,7 +96,6 @@ class MainApplication(tk.Tk):
         btn_source = ttk.Button(param_frame, text="浏览...", command=self._browse_source)
         btn_source.grid(row=0, column=2, padx=5, pady=5)
 
-        # 第二行：目标文件
         ttk.Label(param_frame, text="目标文件:").grid(row=1, column=0, sticky=tk.W, pady=5)
         self.target_var = tk.StringVar()
         target_entry = ttk.Entry(param_frame, textvariable=self.target_var, width=30)
@@ -94,17 +103,25 @@ class MainApplication(tk.Tk):
         btn_target = ttk.Button(param_frame, text="另存为...", command=self._browse_target)
         btn_target.grid(row=1, column=2, padx=5, pady=5)
 
-        # 第三行：映像名称
         ttk.Label(param_frame, text="映像名称:").grid(row=2, column=0, sticky=tk.W, pady=5)
-        self.name_var = tk.StringVar(value="Image")
+        # 移除默认值，初始为空
+        self.name_var = tk.StringVar()
         name_entry = ttk.Entry(param_frame, textvariable=self.name_var, width=30)
         name_entry.grid(row=2, column=1, padx=5, pady=5)
-        # 占位标签，保持对齐
         ttk.Label(param_frame, text="").grid(row=2, column=2)
 
-        param_frame.columnconfigure(1, weight=1)
+        ttk.Label(param_frame, text="映像描述:").grid(row=3, column=0, sticky=tk.W, pady=5)
+        self.desc_var = tk.StringVar()
+        desc_entry = ttk.Entry(param_frame, textvariable=self.desc_var, width=30)
+        desc_entry.grid(row=3, column=1, padx=5, pady=5)
+        ttk.Label(param_frame, text="").grid(row=3, column=2)
 
-        # ----- 操作区域 -----
+        self.btn_more = ttk.Button(param_frame, text="更多", command=self._open_more_settings)
+        self.btn_more.grid(row=4, column=0, columnspan=3, sticky=tk.W+tk.E, padx=5, pady=5)
+        param_frame.columnconfigure(0, weight=1)
+        param_frame.columnconfigure(1, weight=2)
+        param_frame.columnconfigure(2, weight=1)
+
         action_frame = ttk.LabelFrame(left_frame, text="操作", padding="10")
         action_frame.pack(side=tk.TOP, fill=tk.X)
 
@@ -114,16 +131,58 @@ class MainApplication(tk.Tk):
         self.btn_cancel = ttk.Button(action_frame, text="取消", command=self._cancel_task, state=tk.DISABLED)
         self.btn_cancel.pack(side=tk.LEFT, padx=5, pady=5)
 
-        # ----- 右栏：日志 -----
         right_frame = ttk.LabelFrame(main_pane, text="运行日志", padding="10")
         right_frame.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=(5, 0))
 
         self.log_text = tk.Text(right_frame, height=15, wrap=tk.WORD, state=tk.DISABLED)
         self.log_text.pack(fill=tk.BOTH, expand=True, side=tk.LEFT)
-
         scrollbar = ttk.Scrollbar(right_frame, orient=tk.VERTICAL, command=self.log_text.yview)
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.log_text.config(yscrollcommand=scrollbar.set)
+
+    # ---------- “更多”按钮 -> 弹出设置窗口（居中） ----------
+    def _open_more_settings(self):
+        win = tk.Toplevel(self)
+        win.title("更多设置")
+        win.geometry("300x200")
+        win.resizable(False, False)
+        win.transient(self)
+        win.grab_set()
+
+        # 计算父窗口位置，使子窗口居中
+        self.update_idletasks()
+        x = self.winfo_x() + (self.winfo_width() // 2) - 150
+        y = self.winfo_y() + (self.winfo_height() // 2) - 100
+        win.geometry(f"+{x}+{y}")
+
+        current_compress = self.compress_opt
+        current_verify = self.verify_opt
+
+        ttk.Label(win, text="压缩程度:").grid(row=0, column=0, padx=10, pady=10, sticky=tk.W)
+        compress_var = tk.StringVar(value=current_compress)
+        comp_combo = ttk.Combobox(win, textvariable=compress_var, values=("max", "fast", "none"), width=15, state="readonly")
+        comp_combo.grid(row=0, column=1, padx=10, pady=10, sticky=tk.W)
+
+        verify_var = tk.BooleanVar(value=current_verify)
+        verify_check = ttk.Checkbutton(win, text="启用文件验证 (/Verify)", variable=verify_var)
+        verify_check.grid(row=1, column=0, columnspan=2, padx=10, pady=10, sticky=tk.W)
+
+        btn_frame = ttk.Frame(win)
+        btn_frame.grid(row=2, column=0, columnspan=2, pady=20)
+
+        def on_ok():
+            self.compress_opt = compress_var.get()
+            self.verify_opt = verify_var.get()
+            win.destroy()
+            self._log(f"设置已更新: 压缩={self.compress_opt}, 验证={self.verify_opt}")
+
+        def on_cancel():
+            win.destroy()
+
+        ttk.Button(btn_frame, text="确定", command=on_ok).pack(side=tk.LEFT, padx=10)
+        ttk.Button(btn_frame, text="取消", command=on_cancel).pack(side=tk.LEFT, padx=10)
+
+        win.wait_window()
 
     # ---------- 浏览回调 ----------
     def _browse_source(self):
@@ -140,16 +199,16 @@ class MainApplication(tk.Tk):
         if file_path:
             self.target_var.set(file_path)
 
-    # ---------- 取消操作 ----------
+    # ---------- 取消 ----------
     def _cancel_task(self):
         if self.is_running:
             mnlb.stop_current_process()
             self.status_var.set("正在取消...")
             self._log("用户请求取消操作")
-            self.btn_cancel.config(state=tk.DISABLED)   # 防止重复点击
+            self.btn_cancel.config(state=tk.DISABLED)
             self.is_running = False
 
-    # ---------- 执行按钮 ----------
+    # ---------- 执行 ----------
     def _execute(self):
         source = self.source_var.get().strip()
         target = self.target_var.get().strip()
@@ -161,16 +220,14 @@ class MainApplication(tk.Tk):
             messagebox.showwarning("参数缺失", "映像名称不能为空！")
             return
 
-        # 重置界面状态
         self.progress_bar['value'] = 0
         self.is_running = True
         self.btn_execute.config(state=tk.DISABLED)
-        self.btn_cancel.config(state=tk.NORMAL)       # 启用取消按钮
+        self.btn_cancel.config(state=tk.NORMAL)
         self.status_var.set("开始处理...")
         self.update_idletasks()
-        self._log("开始执行 DISM 捕获...")
+        self._log(f"开始执行 DISM 捕获 (压缩={self.compress_opt}, 验证={self.verify_opt})")
 
-        # 线程安全进度回调
         def thread_safe_update_progress(progress):
             self.progress_value = progress
             self.event_generate("<<UpdateProgress>>")
@@ -181,6 +238,8 @@ class MainApplication(tk.Tk):
                     from_path=source,
                     to_path=target,
                     image_name=image_name,
+                    compress=self.compress_opt,
+                    verify=self.verify_opt,
                     progress_callback=thread_safe_update_progress
                 )
                 self.after(0, lambda: self._on_worker_finished(success, msg, target))
@@ -224,17 +283,24 @@ class MainApplication(tk.Tk):
         self.progress_bar['value'] = 0
         messagebox.showerror("异常", f"处理过程中发生错误：\n{str(e)}")
 
-    # ---------- 日志辅助 ----------
+    # ---------- 日志 ----------
     def _log(self, msg):
         self.log_text.config(state=tk.NORMAL)
         self.log_text.insert(tk.END, msg + "\n")
         self.log_text.see(tk.END)
         self.log_text.config(state=tk.DISABLED)
 
-    # ---------- 其他辅助 ----------
+    # ---------- 关于 ----------
     def _show_about(self):
-        messagebox.showinfo("关于", "媒体处理工具 Pre CN_1.1\n基于 Tkinter 构建")
+        about_text = f"""媒体处理工具 {self.version}
+渠道: {self.channel}
+版本代码: {self.ver_code}
+版本介绍: {self.ver_note}
 
+基于 Tkinter 构建"""
+        messagebox.showinfo("关于", about_text)
+
+    # ---------- 退出 ----------
     def _on_closing(self):
         if self.is_running:
             if not messagebox.askokcancel("退出", "任务正在运行，确定要退出吗？\n（将终止当前任务）"):

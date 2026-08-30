@@ -8,6 +8,14 @@ import os
 _current_process = None
 _cancelled = False
 
+def getverinfo():
+    return {
+        "Channel": "Pre",
+        "Ver": "Pre CN_1.2",
+        "VerCode": "CN120",
+        "VerNote": ""    # 留空
+    }
+
 def is_admin():
     try:
         return ctypes.windll.shell32.IsUserAnAdmin() != 0
@@ -28,7 +36,6 @@ def run_as_admin():
     return False
 
 def stop_current_process():
-    """终止当前正在运行的子进程（由主线程调用）"""
     global _current_process, _cancelled
     if _current_process:
         _cancelled = True
@@ -37,8 +44,7 @@ def stop_current_process():
         except:
             pass
 
-def create_media(from_path, to_path, image_name="Image", progress_callback=None):
-    """返回 (成功布尔值, 状态字符串) 状态可为 'success' / 'failed' / 'cancelled'"""
+def create_media(from_path, to_path, image_name="", compress="max", verify=True, progress_callback=None):
     if not is_admin():
         print("不是管理员，即将请求管理员权限")
         if not run_as_admin():
@@ -56,11 +62,22 @@ def create_media(from_path, to_path, image_name="Image", progress_callback=None)
         "/Capture-Image",
         f"/ImageFile:{to_path}",
         f"/CaptureDir:{from_path}",
-        f"/Name:{image_name}",
-        "/Compress:max",
-        "/Verify",
         "/EA"
     ]
+
+    # 映像名称
+    if image_name:
+        cmd.append(f"/Name:{image_name}")
+    else:
+        # 若为空，DISM 需要 Name 参数，否则报错，故强制设一个默认名
+        cmd.append("/Name:DefaultImage")
+
+    if compress and compress.lower() in ("max", "fast", "none"):
+        cmd.append(f"/Compress:{compress.lower()}")
+
+    if verify:
+        cmd.append("/Verify")
+
     print("Will run:", " ".join(cmd))
     return run_progress(cmd, progress_callback=progress_callback)
 
@@ -86,7 +103,6 @@ def run_progress(command_args, progress_callback=None):
 
     try:
         for raw_line in iter(process.stdout.readline, b''):
-            # 输出到终端（保留原有）
             try:
                 utf8_bytes = raw_line.decode('gbk').encode('utf-8')
             except UnicodeDecodeError:
@@ -94,7 +110,6 @@ def run_progress(command_args, progress_callback=None):
             sys.stdout.buffer.write(utf8_bytes)
             sys.stdout.buffer.flush()
 
-            # 解析进度
             match = pattern.search(raw_line)
             if match:
                 pct = float(match.group(1))
@@ -103,7 +118,6 @@ def run_progress(command_args, progress_callback=None):
                     if progress_callback:
                         progress_callback(pct / 100.0)
     except Exception:
-        # 进程可能被终止导致读取异常
         pass
     finally:
         _current_process = None
